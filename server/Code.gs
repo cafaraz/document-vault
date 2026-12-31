@@ -66,13 +66,17 @@ var ADMIN_ = {
 };
 
 function handle_(req) {
+  latest_ = null;
   var a = String(req.a || '');
   if (own_(PUBLIC_, a)) { ensureSetup_(); return PUBLIC_[a](req); }
   var dev = auth_(req.t);
   if (own_(MEMBER_, a)) return MEMBER_[a](req, dev);
   if (own_(ADMIN_, a)) {
     if (!dev.admin) fail_('denied', 'Only the super admin can do this.');
-    return ADMIN_[a](req, dev);
+    var out = ADMIN_[a](req, dev);
+    // The new state goes back with the answer, so the phone need not ask again.
+    if (req.fresh) { var me = getDevice_(dev.id); if (me) out.state = sync_({}, me); }
+    return out;
   }
   fail_('unknown', 'Please update the app.');
 }
@@ -126,10 +130,12 @@ function locked_(fn) {
   try { return fn(); } finally { lock.releaseLock(); }
 }
 
+var latest_ = null; // the records as last written in this run
 function readDb_() { return JSON.parse(DriveApp.getFileById(props_().getProperty('db')).getBlob().getDataAsString()); }
 function writeDb_(db) {
   db.rev++;
   DriveApp.getFileById(props_().getProperty('db')).setContent(JSON.stringify(db));
+  latest_ = db;
 }
 /** Read, change and save the records as one step. */
 function change_(fn) {
@@ -296,7 +302,7 @@ function access_(db, dev) {
 function canSee_(acc, doc) { return acc.all || acc.sees.indexOf(doc.person) >= 0; }
 
 function sync_(r, dev) {
-  var db = readDb_(), acc = access_(db, dev);
+  var db = latest_ || readDb_(), acc = access_(db, dev);
   if (Date.now() - dev.seen > 600000) editDevice_(dev.id, function (d) { d.seen = Date.now(); });
   var out = {
     rev: db.rev, vapid: props_().getProperty('vapidPub'), push: !!dev.push, finger: !!dev.finger,
@@ -451,6 +457,19 @@ function typeFolder_(person, type) {
   var root = DriveApp.getFolderById(person.folder), it = root.getFoldersByName(fileName_(type.name));
   return it.hasNext() ? it.next() : root.createFolder(fileName_(type.name));
 }
+/** Several Google Drive requests at the same time, which is much quicker than one after another. */
+function drive_(list) {
+  var key = 'Bearer ' + ScriptApp.getOAuthToken();
+  return UrlFetchApp.fetchAll(list.map(function (q) {
+    var o = { url: 'https://www.googleapis.com/drive/v3/files' + q.url, method: q.method || 'get', headers: { Authorization: key }, muteHttpExceptions: true };
+    if (q.body) { o.contentType = 'application/json'; o.payload = JSON.stringify(q.body); }
+    return o;
+  })).map(function (r) {
+    if (r.getResponseCode() === 404) fail_('gone', 'A file is no longer in Google Drive. Please add it again.');
+    if (r.getResponseCode() >= 300) throw new Error('Drive ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 300));
+    return JSON.parse(r.getContentText());
+  });
+}
 function trash_(id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* already gone */ } }
 
 function saveDoc_(r) {
@@ -468,27 +487,24 @@ function saveDoc_(r) {
       thumb: pic_(n.thumb), files: [], added: old ? old.added : Date.now(), changed: Date.now()
     };
     // A file may be used only if it was just uploaded, was waiting, or already belongs to this document.
-    var uploads = props_().getProperty('uploads');
-    var files = bank ? [] : (n.files || []).slice(0, 40).map(function (f) {
-      var id = String(f.id), mine = old && old.files.filter(function (o) { return o.id === id; })[0];
-      var file = DriveApp.getFileById(id);
-      if (!mine && !(wait && wait.file === id)) {
-        var par = file.getParents();
-        if (!par.hasNext() || par.next().getId() !== uploads) fail_('denied', 'This file does not belong here.');
-      }
-      return { file: file, rec: { id: id, mime: file.getMimeType(), role: ['page', 'original'].indexOf(f.role) >= 0 ? f.role : 'page', size: file.getSize() } };
-    });
-    if (!bank && !files.length) fail_('name', 'Please add a picture or a PDF.');
-    if (files.length) {
-      var folder = typeFolder_(person, type);
+    var uploads = props_().getProperty('uploads'), asked = bank ? [] : (n.files || []).slice(0, 40);
+    if (!bank && !asked.length) fail_('name', 'Please add a picture or a PDF.');
+    if (asked.length) {
+      asked.forEach(function (f) { if (!/^[\w-]{5,100}$/.test(String(f.id))) fail_('denied', 'This file does not belong here.'); });
+      var found = drive_([{ url: '?fields=files(id)&q=' + encodeURIComponent("'" + person.folder + "' in parents and trashed = false and mimeType = 'application/vnd.google-apps.folder' and name = '" + fileName_(type.name).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'") }]
+        .concat(asked.map(function (f) { return { url: '/' + f.id + '?fields=id,mimeType,size,parents' }; })));
+      var folder = found[0].files.length ? found[0].files[0].id : typeFolder_(person, type).getId();
       var base = [d.owner || person.name, type.name, d.title].filter(String).join(' - '), pages = 0;
-      files.forEach(function (f) {
-        var ext = { 'application/pdf': '.pdf', 'image/png': '.png', 'image/webp': '.webp' }[f.rec.mime] || '.jpg';
-        f.file.setName(fileName_(base + (f.rec.role === 'original' ? ' - original' : files.length > 1 ? ' - ' + (++pages) : '')) + ext);
-        var at = f.file.getParents();
-        if (!at.hasNext() || at.next().getId() !== folder.getId()) f.file.moveTo(folder);
-        d.files.push(f.rec);
+      var moves = asked.map(function (f, i) {
+        var id = String(f.id), at = found[i + 1], par = (at.parents || [])[0], mine = old && old.files.some(function (o) { return o.id === id; });
+        if (!mine && !(wait && wait.file === id) && par !== uploads) fail_('denied', 'This file does not belong here.');
+        var rec = { id: id, mime: at.mimeType, role: ['page', 'original'].indexOf(f.role) >= 0 ? f.role : 'page', size: Number(at.size) || 0 };
+        var ext = { 'application/pdf': '.pdf', 'image/png': '.png', 'image/webp': '.webp' }[rec.mime] || '.jpg';
+        d.files.push(rec);
+        return { method: 'patch', url: '/' + id + '?fields=id' + (par !== folder ? '&addParents=' + folder + (par ? '&removeParents=' + par : '') : ''),
+          body: { name: fileName_(base + (rec.role === 'original' ? ' - original' : asked.length > 1 ? ' - ' + (++pages) : '')) + ext } };
       });
+      drive_(moves);
     }
     var keep = {}; d.files.forEach(function (f) { keep[f.id] = 1; });
     if (old) old.files.forEach(function (f) { if (!keep[f.id]) trash_(f.id); });
@@ -635,7 +651,7 @@ function daily() {
   var app = DriveApp.getFolderById(p.getProperty('app')), it = app.getFilesByName('records-backup.json'), now = JSON.stringify(readDb_());
   if (it.hasNext()) it.next().setContent(now); else app.createFile('records-backup.json', now, 'application/json');
   var up = DriveApp.getFolderById(p.getProperty('uploads')).getFiles();
-  while (up.hasNext()) { var f = up.next(); if (f.getDateCreated().getTime() < Date.now() - 2 * 864e5) f.setTrashed(true); }
+  while (up.hasNext()) { var f = up.next(); if (f.getDateCreated().getTime() < Date.now() - 864e5) f.setTrashed(true); }
 }
 
 function addMonths_(iso, n) {

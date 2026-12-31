@@ -82,6 +82,13 @@ export function makeGoogle(hooks = {}) {
     HtmlService: { createHtmlOutput: (s) => ({ s }) },
     Drive: { Files: { create: (meta, b) => { log.ocr = b; return { id: 'tmp' }; }, remove: () => {} } },
     UrlFetchApp: {
+      fetchAll: (list) => list.map((q) => {
+        const u = new URL(q.url), id = u.pathname.split('/files/')[1], P = u.searchParams, say = (c, o) => ({ getResponseCode: () => c, getContentText: () => JSON.stringify(o) });
+        if (!id) { const m = /^'(.+?)' in parents .* and name = '(.*)'$/.exec(P.get('q')), nm = m[2].replace(/\\(.)/g, '$1'); return say(200, { files: [...all.values()].filter((f) => f.kind === 'folder' && f.parent && f.parent.id === m[1] && !f.trashed && f.name === nm).map((f) => ({ id: f.id })) }); }
+        const x = all.get(id); if (!x) return say(404, {});
+        if (q.method === 'patch') { x.name = JSON.parse(q.payload).name; if (P.get('addParents')) x.parent = must(P.get('addParents')); }
+        return say(200, { id: x.id, mimeType: x.mime, size: String(x.bytes.length), parents: x.parent ? [x.parent.id] : [] });
+      }),
       fetch: (url, o = {}) => {
         if (/\/export\?/.test(url)) return { getContentText: () => (hooks.ocr ? hooks.ocr(log.ocr) : 'VAULT') };
         log.pushes.push({ url, ...o }); if (hooks.push) hooks.push(url, o);

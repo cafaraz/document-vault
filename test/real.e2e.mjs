@@ -8,7 +8,7 @@ const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args
 let step = ''; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) process.exitCode = 1; };
 async function phone(name) {
   const c = await b.newContext({ viewport: { width: 390, height: 800 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, acceptDownloads: true }), p = await c.newPage(); p.setDefaultTimeout(8000); let off = false;
-  await c.route('https://script.google.com/**', (r) => { if (off) return r.abort(); const out = v.s.doPost({ postData: { contents: r.request().postData() } }).s; r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: out }); });
+  await c.route('https://script.google.com/**', (r) => { if (off) return r.abort(); (p.calls ||= []).push(JSON.parse(r.request().postData()).a); const out = v.s.doPost({ postData: { contents: r.request().postData() } }).s; r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: out }); });
   p.on('pageerror', (e) => { console.log(name, step, 'PAGEERR', e.message); process.exitCode = 1; }); p.on('console', (m) => m.type() === 'error' && !/ERR_FAILED|ERR_INTERNET/.test(m.text()) && console.log(name, step, m.text()));
   p.pin = async (s) => { for (const k of s) { await p.waitForTimeout(40); await p.keyboard.press(k); } await p.waitForTimeout(150); }; p.v = (s) => p.locator(s).locator('visible=true'); p.shot = (n) => p.screenshot({ path: `/tmp/shots/r-${n}.png` }); p.off = async (x) => { off = x; await c.setOffline(x); };
   return p;
@@ -27,7 +27,7 @@ try {
   await a.v('.nav button').nth(1).click(); await a.locator('input[type=file]').nth(1).setInputFiles([await J('front'), await J('back')]); await a.getByText('One document').click(); await a.getByText('Reading the details').first().waitFor(); await a.getByText('Reading the details').first().waitFor({ state: 'detached' }); await a.waitForTimeout(500); await a.shot('photo-check');
   ok(await a.v('.pg').count() === 2, 'front and back'); ok(await a.getByLabel('Person').inputValue() !== '' && await a.getByLabel('Number').inputValue() === '784-1990-7654321-6', 'details filled');
   await a.v('.pg').first().click(); await a.waitForTimeout(300); await a.shot('photo-crop'); await a.v('button:has-text("Turn")').click(); await a.waitForTimeout(200); await a.shot('photo-turned'); for (let i = 0; i < 3; i++) await a.v('button:has-text("Turn")').click(); await a.v('button:has-text("Done")').click();
-  await a.getByText('OK, save').click(); await a.getByText('Saved', { exact: true }).waitFor(); await a.waitForTimeout(300);
+  await a.waitForTimeout(1500); a.calls = []; await a.getByText('OK, save').click(); await a.getByText('Saved', { exact: true }).waitFor(); await a.waitForTimeout(600); ok(a.calls.join() === 'saveDoc', 'pictures were sent beforehand, one call to save: ' + a.calls);
   let doc = v.admin0().docs[0]; ok(doc.files.length === 2 && doc.type === 'emirates-id' && doc.expiry === '2028-12-27', 'saved with two sides'); const f0 = v.all.get(doc.files[0].id); ok(f0.parent.name === 'Emirates ID' && f0.parent.parent.name === 'Salma', 'filed in Drive as Salma / Emirates ID');
 
   step = 'pdf'; const pdf = await PDFDocument.create(); pdf.addPage([595, 842]).drawText('Hello'); pdf.addPage([595, 842]).drawText('Two'); ocr = 'Some letter'; const before = Buffer.from(await pdf.save());

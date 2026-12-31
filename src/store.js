@@ -165,14 +165,19 @@ export function sync(must) {
   set({ syncing: true, stale: false });
   running = (async () => {
     try {
-      const data = await api('sync'); await L.set('synced', Date.now()); await L.saveState(data);
-      set({ data, online: true }); keepOffline();
+      await show(await api('sync'));
     } catch (e) { if (e.code === 'offline') set({ online: false }); if (must) throw e; } finally { running = null; set({ syncing: false }); if (dirty) { dirty = false; sync(); } }
   })();
   return running;
 }
-/** Do something in the vault, then show the new state. */
-export async function act(a, o) { const r = await api(a, o); await sync(); return r; }
+async function show(data) { await L.set('synced', Date.now()); await L.saveState(data); set({ data, online: true }); keepOffline(); }
+/** Do something in the vault, then show the new state. `had` are the files just sent, so they need not be fetched back. */
+export async function act(a, o, had) {
+  const r = await api(a, { ...o, fresh: 1 });
+  if (had) for (const [id, b] of had) await L.saveFile(id, b).catch(() => {});
+  if (r.state && !running) await show(r.state); else await sync();
+  return r;
+}
 
 const mem = new Map(), loading = new Map();
 export function file(id) {

@@ -49,11 +49,28 @@ function PartPic({ part }) {
   return u ? <img src={u} alt="" /> : <div class="empty"><span class="spin" /></div>;
 }
 
+/** What will be stored: each part as { key, make } or, when it is in Drive already, { id }. */
+function plan(items, type) {
+  const page = [], orig = [];
+  for (const it of items) {
+    const tag = `${it.k}/${it.turns || 0}/`;
+    if (!it.crops) {
+      const raw = it.blob && /^(image\/(jpeg|png|webp)|application\/pdf)$/.test(it.blob.type) && !it.changed && (it.pdf || type.shape === 'photo');
+      page.push({ role: 'page', ...(it.fileId && !it.changed ? { id: it.fileId } : { key: tag + (raw ? 'raw' : 'whole'), name: 'page.jpg', make: async () => (raw ? it.blob : jpeg(it.bases[0], 0.9)) }) });
+    } else {
+      for (const c of it.crops) page.push({ role: 'page', key: tag + JSON.stringify(c), name: 'page.jpg', make: () => jpeg(flatten(it.bases[c.b], c.q), 0.92) });
+      // A page that held both sides is kept as it was, too.
+      if (it.crops.length > 1 || it.pdf) orig.push({ role: 'original', ...(it.fileId ? { id: it.fileId } : { key: tag + 'original', name: 'original', make: async () => it.blob || jpeg(it.bases[0], 0.9) }) });
+    }
+  }
+  return [...page, ...orig];
+}
+
 export function Check({ p }) {
   const old = p.doc, w = p.waiting;
   const [items, setItems] = useState(() => (old ? old.files.filter((f) => f.role !== 'original').map((f) => ({ k: f.id, fileId: f.id, bases: [], crops: null, touched: true, saved: true, count: 1 })) : []));
   const [v, sv] = useState(() => (old ? { ...old } : { person: p.person || (w && w.person) || '', type: p.type || (w && w.type) || '', country: '', number: '', issue: '', expiry: '', title: '', place: '', owner: '' }));
-  const [unsure, setUnsure] = useState([]), [reading, setReading] = useState(''), [saving, setSaving] = useState(''), [swap, setSwap] = useState(null), typed = useRef({}), texts = useRef(''), [nothing, setNothing] = useState(false);
+  const [unsure, setUnsure] = useState([]), [reading, setReading] = useState(''), [saving, setSaving] = useState(''), [swap, setSwap] = useState(null), typed = useRef({}), texts = useRef(''), sent = useRef(new Map()), gone = useRef(false), newId = useRef(p.doc ? p.doc.id : [...crypto.getRandomValues(new Uint8Array(6))].map((x) => x.toString(16).padStart(2, '0')).join('')), [nothing, setNothing] = useState(false);
   const type = v.type ? typeOf(v.type) : null, person = v.person ? personOf(v.person) : null, itemsRef = useRef(items); itemsRef.current = items;
   const put = (k, x) => { typed.current[k] = true; setUnsure((u) => u.filter((n) => n !== k)); sv((o) => { const n = { ...o, [k]: x }; if (k === 'type' && !typed.current.country) n.country = typeOf(x).country; return n; }); };
   useEffect(() => { if (v.type && !v.country && !typed.current.country) sv((o) => ({ ...o, country: typeOf(o.type).country })); setItems((a) => { a.forEach((i) => autoCrop(i, type)); return a.slice(); }); if (v.type && texts.current) fill(v.type); }, [v.type]);
@@ -103,6 +120,23 @@ export function Check({ p }) {
   const same = !old && type && type.expiry && person ? S.data.docs.filter((d) => d.person === v.person && d.type === v.type && d.country === v.country && (d.owner || '').toLowerCase() === (v.owner || '').trim().toLowerCase() && (type.shape !== 'none' || (d.title || '').toLowerCase() === (v.title || '').trim().toLowerCase())) : [];
   const older = same.sort((a, b) => (a.expiry < b.expiry ? -1 : 1))[0], replace = older && (swap === null ? !!v.expiry && v.expiry > older.expiry : swap);
 
+  // Pictures travel to Google Drive while the details are being checked, so saving has little left to do.
+  function send(x) {
+    const m = sent.current;
+    if (!m.has(x.key)) { const job = (async () => { const blob = await x.make(); return { id: await upload(blob, x.name), blob }; })(); m.set(x.key, job); job.catch(() => { if (m.get(x.key) === job) m.delete(x.key); }); }
+    return m.get(x.key);
+  }
+  async function sendAll(list, tell) {
+    const out = [], todo = list.map((x, i) => [x, i]); let n = 0;
+    await Promise.all([0, 1, 2].map(async () => { for (let t; (t = todo.shift());) { out[t[1]] = t[0].id ? { id: t[0].id } : await send(t[0]); n++; if (tell) tell(n, list.length); } }));
+    return out;
+  }
+  useEffect(() => () => { gone.current = true; }, []);
+  const ready = !old && !reading && !saving && type && type.shape !== 'none' && items.length ? plan(items, type).map((x) => x.key || x.id).join('|') : '';
+  useEffect(() => {
+    if (!ready) return; const t = setTimeout(() => { if (!gone.current) sendAll(plan(itemsRef.current, type)).catch(() => {}); }, 700); return () => clearTimeout(t);
+  }, [ready]);
+
   async function save() {
     if (!v.person) return toast('Choose whose document this is.', true); if (!v.type) return toast('Choose the document type.', true);
     if (type.shape === 'none' && (!v.title || !/^\d{4}$/.test(v.number))) return toast('Enter the bank name and the last 4 digits.', true);
@@ -110,27 +144,17 @@ export function Check({ p }) {
     if (v.issue && v.expiry && v.issue > v.expiry) return toast('The expiry date is before the issue date.', true);
     setSaving('Saving…');
     try {
-      const files = [], extra = []; let pic = v.thumb || '';
+      let files = [], pic = v.thumb || ''; const had = new Map();
       if (type.shape !== 'none') {
-        const total = items.reduce((n, i) => n + partsOf(i).length, 0); let n = 0;
-        for (const it of items) {
-          setSaving(total > 1 ? `Saving ${n + 1} of ${total}…` : 'Saving…');
-          if (!it.crops) {
-            n++; const raw = it.blob && /^(image\/(jpeg|png|webp)|application\/pdf)$/.test(it.blob.type);
-            if (it.fileId && !it.changed) files.push({ id: it.fileId, role: 'page' });
-            else files.push({ id: await upload(raw && !it.changed && (it.pdf || type.shape === 'photo') ? it.blob : await jpeg(it.bases[0], 0.92), 'page.jpg'), role: 'page' });
-          } else {
-            for (const c of it.crops) { n++; files.push({ id: await upload(await jpeg(flatten(it.bases[c.b], c.q), 0.92), 'page.jpg'), role: 'page' }); }
-            // A page that held both sides is kept as it was, too.
-            if (it.crops.length > 1 || it.pdf) extra.push({ id: it.fileId || await upload(it.blob || await jpeg(it.bases[0], 0.9), 'original'), role: 'original' });
-          }
-        }
-        if (old) old.files.filter((f) => f.role === 'original').forEach((f) => extra.push({ id: f.id, role: 'original' }));
+        const list = plan(items, type), done = await sendAll(list, (n, of) => setSaving(n < of ? `Sending ${n + 1} of ${of}…` : 'Saving…'));
+        files = list.map((x, i) => { if (done[i].blob) had.set(done[i].id, done[i].blob); return { id: done[i].id, role: x.role }; });
+        if (old) old.files.filter((f) => f.role === 'original').forEach((f) => files.push({ id: f.id, role: 'original' }));
         const f = items[0]; if (type.shape === 'photo' && f.bases[0]) pic = thumb(f.bases[0]);
       }
-      await act('saveDoc', { doc: { ...v, thumb: type.shape === 'photo' ? pic : '', files: [...files, ...extra] }, waiting: w && w.id, replaces: replace ? older.id : '' });
+      // The same id is used on a retry, so a lost answer cannot make a second copy.
+      await act('saveDoc', { doc: { ...v, id: newId.current, thumb: type.shape === 'photo' ? pic : '', files }, waiting: w && w.id, replaces: replace ? older.id : '' }, had);
       toast('Saved'); back(old ? 1 : S.stack.length - 1);
-    } catch (e) { toast(e.message, true); setSaving(''); }
+    } catch (e) { if (e.code !== 'offline') sent.current.clear(); toast(e.message, true); setSaving(''); }
   }
   async function discard() {
     if (w) { if (await ask({ title: 'Discard this file?', text: 'It moves to the Google Drive trash, where it stays for 30 days.', ok: 'Discard', danger: true })) try { await act('discard', { id: w.id }); back(); } catch (e) { toast(e.message, true); } } else back();
