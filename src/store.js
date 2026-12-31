@@ -60,17 +60,17 @@ async function shutOut(e) {
 export async function start() {
   addEventListener('online', () => { set({ online: true }); if (S.phase === 'open') sync(); });
   addEventListener('offline', () => set({ online: false }));
-  const link = await L.get('link').catch(() => null);
+  const link = await L.get('link');
   set(link ? { link, phase: 'lock' } : { phase: 'welcome' });
 }
 
 export async function startDemo() {
-  L.useDb('vault-sample'); await L.wipe(true);
+  L.useMemory();
   const { makeDemo } = await import('./demo/demo.js');
   const d = await makeDemo(); demoCall = d.call;
   set({ demo: true }); await join('sample', d.code, '1234');
 }
-export async function endDemo() { await L.wipe(true).catch(() => {}); location.href = location.pathname; }
+export async function endDemo() { location.href = location.pathname; }
 
 /** First time on this phone: swap the one-time code for this phone's own key. */
 export async function join(server, code, newPin) {
@@ -80,7 +80,7 @@ export async function join(server, code, newPin) {
   const link = { server, id: r.id, secret: r.secret, demo: S.demo };
   await L.set('link', link); token = r.t; pin = newPin; S.link = link;
   await L.freshKey(); await L.addLock('pin', newPin); await L.addLock('srv', r.unlock);
-  navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {});
+  if (!S.demo) navigator.storage && navigator.storage.persist && navigator.storage.persist().catch(() => {});
   await sync(true); set({ phase: 'open', note: '', fresh: true });
 }
 

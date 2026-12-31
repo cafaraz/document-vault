@@ -1,5 +1,5 @@
 /* Keeps the app itself on the phone and shows reminders. FILES and VERSION are filled in by the build. */
-const VERSION = 'dv-5cb8865d1d5a', FILES = ["./","app-BPBMFU7T.js","badge.png","c-34ZYV4A4.js","c-427Z5ASM.js","c-6BJ4UWQX.js","c-CYEUWOQW.js","c-FNMNKYA4.js","figtree.woff2","icon-192.png","icon-512.png","icon-maskable.png","manifest.webmanifest","pdf.worker.mjs","style-38a5c406.css"];
+const VERSION = 'dv-ab77277de546', FILES = ["./","app-OWUXYLM2.js","badge.png","c-34ZYV4A4.js","c-427Z5ASM.js","c-4W6CZEFV.js","c-6BJ4UWQX.js","c-RDPKLZDM.js","figtree.woff2","icon-192.png","icon-512.png","icon-maskable.png","manifest.webmanifest","pdf.worker.mjs","style-38a5c406.css"];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x.startsWith('dv-') && x !== VERSION).map((x) => caches.delete(x)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {

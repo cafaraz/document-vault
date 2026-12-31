@@ -247,11 +247,17 @@ function Nav({ on }) {
   const A = S.data.me.admin, items = [['home', 'home', 'Home'], A && ['add', 'plus', 'Add'], canGet() && ['reports', 'report', 'Reports'], A ? ['access', 'key', 'Access'] : ['settings', 'gear', 'Settings']].filter(Boolean), cur = on === 'list' ? 'home' : on === 'settings' && A ? 'access' : on;
   return <nav class="nav">{items.map(([k, i, l]) => <button class={cur === k ? 'on' : ''} aria-current={cur === k ? 'page' : undefined} onClick={() => (on === k ? 0 : tab(k))}><span><Icon n={i} />{k === 'add' && S.data.waiting.length > 0 && <em>{S.data.waiting.length}</em>}</span>{l}</button>)}</nav>;
 }
+/** Never leave someone looking at a bare logo. */
+function Starting() {
+  const [n, sn] = useState(0); useEffect(() => { const a = setTimeout(() => sn(1), 400), b = setTimeout(() => sn(2), 12000); return () => { clearTimeout(a); clearTimeout(b); }; }, []);
+  return n > 0 && <><p style="margin-top:24px">{n > 1 ? 'This is taking longer than usual.' : window.SAMPLE_ONLY ? 'Preparing the sample documents…' : 'Opening…'}</p><div style="margin:20px 0"><span class="spin" style="display:block" /></div>{n > 1 && <Btn k="sky" onClick={() => location.reload()}>Try again</Btn>}</>;
+}
 function App() {
   const [, up] = useReducer((x) => x + 1, 0); useEffect(() => { up(); return subscribe(up); }, []);
   useEffect(() => { if (S.phase === 'open' && S.data && S.data.people.length) { S.lockName = personOf(S.data.me.person).name; if (S.fresh) { S.fresh = false; if (!S.demo) go('hello'); } } }, [S.phase, S.data]);
   const T = S.toast && <div class={'toast' + (S.toast.bad ? ' bad' : '')} role="status">{S.toast.msg}</div>;
-  if (S.phase === 'start') return <div class="scr dark"><span class="lg"><Logo s={58} /></span></div>;
+  if (S.phase === 'start') return <div class="scr dark"><span class="lg"><Logo s={58} /></span><Starting /></div>;
+  if (S.phase === 'broken') return <div class="scr dark"><span class="lg"><Logo s={58} /></span><h1>{CONFIG.name}</h1><p>{S.note}</p><div class="col"><Btn k="sky" onClick={() => location.reload()}>Try again</Btn></div></div>;
   if (S.phase === 'welcome') return <><Welcome />{T}</>;
   const locked = S.phase === 'lock';
   if (!S.data) return <><Lock />{T}</>;
@@ -262,11 +268,10 @@ function App() {
 
 /* Lock again after the app has been away for a while. */
 let away = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) away = Date.now(); else if (S.phase === 'open') { if (away && Date.now() - away > 3 * 60000) V.lock(); else sync(); } });
-history.replaceState({ n: 1 }, '');
 render(<App />, document.getElementById('app'));
 if (window.SAMPLE_ONLY) V.startDemo().catch((e) => { set({ phase: 'welcome', note: e.message }); });
 else {
-  V.start().catch(() => set({ phase: 'welcome', note: 'This browser does not allow saving. Please open the link in Chrome.' }));
+  V.start().catch((e) => set({ phase: 'broken', note: /did not answer/.test(e.message) ? e.message : 'This browser does not allow saving. Please open the link in Chrome.' }));
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   setTimeout(() => { import('pdf-lib').catch(() => {}); }, 4000);
 }

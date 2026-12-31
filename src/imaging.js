@@ -1,5 +1,9 @@
 export const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
-export const jpeg = (c, q = 0.9) => new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error('Could not save the picture.'))), 'image/jpeg', q));
+export const jpeg = (c, q = 0.9) => new Promise((ok, no) => {
+  // Some viewers never answer toBlob; the slower way always does.
+  const slow = () => { try { const s = atob(c.toDataURL('image/jpeg', q).split(',')[1]); ok(new Blob([Uint8Array.from(s, (x) => x.charCodeAt(0))], { type: 'image/jpeg' })); } catch { no(new Error('Could not save the picture.')); } };
+  const t = setTimeout(slow, 5000); c.toBlob((b) => { clearTimeout(t); b ? ok(b) : slow(); }, 'image/jpeg', q);
+});
 
 export async function toCanvas(blob, max = 3000) {
   let bmp; try { bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' }); } catch { throw new Error('This picture could not be opened.'); }

@@ -2,7 +2,7 @@
 import { makeGoogle } from './gas.js';
 import server from '../../server/Code.gs';
 import { thumb } from '../imaging.js';
-import { isoOf, toB64, nice } from '../util.js';
+import { isoOf, nice } from '../util.js';
 
 const inDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return isoOf(d); };
 const dmy = (s) => s.split('-').reverse().join('/');
@@ -23,7 +23,7 @@ const face = (bg, shirt) => draw(700, 900, (x) => { x.fillStyle = bg; x.fillRect
 /** A photo of a sample card lying on a table, for trying the camera path. */
 export const onTable = (c) => draw(1500, 1100, (x) => { x.fillStyle = '#6b4a34'; x.fillRect(0, 0, 1500, 1100); x.translate(750, 550); x.rotate(-0.06); x.drawImage(c, -506, -319); });
 export const twoOnA4 = (a, b) => draw(1654, 2339, (x) => { x.fillStyle = '#fff'; x.fillRect(0, 0, 1654, 2339); x.drawImage(a, 320, 300); x.drawImage(b, 320, 1200); });
-const jpg = (c) => new Promise((r) => c.toBlob(async (b) => r(toB64(await b.arrayBuffer())), 'image/jpeg', 0.88));
+const jpg = async (c) => { await new Promise((r) => setTimeout(r)); return c.toDataURL('image/jpeg', 0.88).split(',')[1]; };
 
 export const samples = { card, page, face, inDays };
 export async function makeDemo() {

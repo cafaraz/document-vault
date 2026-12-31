@@ -5,17 +5,21 @@ import { openPdf } from './imaging.js';
 
 /* ---- moving between screens; the phone's own back button works ---- */
 S.stack = [{ name: 'home' }];
-export const go = (name, p = {}) => { S.stack = [...S.stack, { name, p, k: Math.random() }]; history.pushState({ n: S.stack.length }, ''); emit(); };
-export const back = (n = 1) => history.go(-n);
+// The sample may run inside another app's viewer, so there it leaves the browser history alone.
+const useHistory = !window.SAMPLE_ONLY;
 let after = null;
+function shown(n) { if (n < S.stack.length) S.stack = S.stack.slice(0, Math.max(1, n)); emit(); const f = after; after = null; if (f) f(); }
+const goBack = (n) => { if (useHistory) history.go(-n); else setTimeout(() => shown(S.stack.length - n)); };
+export const go = (name, p = {}) => { S.stack = [...S.stack, { name, p, k: Math.random() }]; if (useHistory) history.pushState({ n: S.stack.length }, ''); emit(); };
+export const back = (n = 1) => goBack(n);
 /** Go back, then do something once the screen has changed. */
-export const backThen = (fn, n = 1) => { after = fn; history.go(-n); };
+export const backThen = (fn, n = 1) => { after = fn; goBack(n); };
 export const tab = (name, p = {}) => {
   if (name === 'home') { if (S.stack.length > 1) back(S.stack.length - 1); return; }
   const open = () => go(name, p); if (S.stack.length > 1) backThen(open, S.stack.length - 1); else open();
 };
-addEventListener('popstate', (e) => { const n = (e.state && e.state.n) || 1; if (n < S.stack.length) S.stack = S.stack.slice(0, n); emit(); const f = after; after = null; if (f) f(); });
-export const resetNav = () => { const n = S.stack.length; S.stack = [{ name: 'home' }]; if (n > 1) history.go(1 - n); };
+if (useHistory) { history.replaceState({ n: 1 }, ''); addEventListener('popstate', (e) => shown((e.state && e.state.n) || 1)); }
+export const resetNav = () => { const n = S.stack.length; S.stack = [{ name: 'home' }]; if (n > 1 && useHistory) history.go(1 - n); else emit(); };
 
 const P = {
   home: 'M4 11l8-7 8 7M6 9.5V20h4.5v-5h3v5H18V9.5', plus: 'M12 5v14M5 12h14', report: 'M6 3h8l4 4v14H6zM9 12h6M9 16h6', key: 'M8 11.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9M11.2 12.8L20 4M16.5 7.5l3 3M14 10l2 2', gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.2 2.2M16.2 16.2l2.2 2.2M18.4 5.6l-2.2 2.2M7.8 16.2l-2.2 2.2',
