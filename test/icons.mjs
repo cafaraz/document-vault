@@ -1,0 +1,6 @@
+import { chromium } from 'playwright-core'; import fs from 'node:fs';
+const src = fs.readFileSync('src/ui.jsx', 'utf8'), svg = /export const Logo[\s\S]*?(<svg[\s\S]*?<\/svg>)/.exec(src)[1].replace('width={s} height={s}', 'width="100%" height="100%"');
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] }), p = await b.newPage();
+for (const [f, n, r, k] of [['icon-192', 192, 22, 66], ['icon-512', 512, 22, 66], ['icon-maskable', 512, 0, 54]]) { await p.setViewportSize({ width: n, height: n }); await p.setContent(`<body style="margin:0;background:transparent"><div style="width:100vw;height:100vh;background:#0B2A5B;border-radius:${r}%;display:grid;place-items:center"><div style="width:${k}%;height:${k}%">${svg}</div></div>`); await p.screenshot({ path: `static/${f}.png`, omitBackground: true }); }
+await p.setViewportSize({ width: 96, height: 96 }); await p.setContent('<body style="margin:0;background:transparent"><svg width="96" height="96" viewBox="0 0 100 100"><path fill="#fff" fill-rule="evenodd" d="M20 14h60a8 8 0 0 1 8 8v54a8 8 0 0 1-8 8H20a8 8 0 0 1-8-8V22a8 8 0 0 1 8-8zM50 27a22 22 0 1 0 0 44 22 22 0 0 0 0-44z"/><circle cx="50" cy="49" r="10" fill="#fff"/></svg>'); await p.screenshot({ path: 'static/badge.png', omitBackground: true });
+await b.close();
