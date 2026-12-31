@@ -9,7 +9,7 @@ const opt = { entryPoints: ['src/app.jsx'], bundle: true, minify: true, format: 
 const html = fs.readFileSync('static/index.html', 'utf8').replaceAll('{{name}}', C.name);
 const css = fs.readFileSync('src/style.css', 'utf8'), font = 'node_modules/@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2';
 if (single) {
-  const r = await build({ ...opt, format: 'iife', splitting: false, write: false, outdir: out, logOverride: { 'empty-import-meta': 'silent' } });
+  const r = await build({ ...opt, charset: 'ascii', format: 'iife', splitting: false, write: false, outdir: out, logOverride: { 'empty-import-meta': 'silent' } });
   const js = r.outputFiles[0].text.replaceAll('</script', '<\\/script');
   const style = css.replace('url(figtree.woff2)', `url(data:font/woff2;base64,${fs.readFileSync(font).toString('base64')})`);
   fs.writeFileSync(out + '/index.html', html.replace(/<!--head-->[\s\S]*<!--\/head-->/, () => `<meta name="claude:search" content="A working sample of a family document vault app for the phone, filled with made-up people and documents. Browse by person, type or country, search, check a new file, make reports and see who has access. Navy, sky blue and white."><style>${style}</style>`).replace(/<script type="module"[^>]*><\/script>/, () => `<script>window.SAMPLE_ONLY=true</script><script>${js}</script>`));
