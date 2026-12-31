@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { useState, useEffect, useReducer, useRef } from 'preact/hooks';
 import * as V from './store.js';
 import { S, set, api, act, sync, toast, typeOf, personOf, countryOf, subscribe } from './store.js';
-import { go, back, backThen, tab, resetNav, ask, Ask, Icon, Logo, Avatar, Flag, TypeIcon, Pill, Head, Btn, Field, Switch, Sheet, Empty, useDocPages, docLine, docTitle } from './ui.jsx';
+import { go, back, backThen, tab, resetNav, ask, Ask, Icon, Logo, Avatar, Flag, TypeIcon, Pill, Head, Btn, Field, DateIn, Switch, Sheet, Empty, useDocPages, docLine, docTitle } from './ui.jsx';
 import { Check, Crop } from './check.jsx';
 import { docName, makePdf, makeImages, share, save, reportPdf, reportXlsx } from './out.js';
 import { status, nice, left, plural, today, addMonths, toB64 } from './util.js';
@@ -176,7 +176,7 @@ function Reports({ p }) {
   const Sel = (k, l, all, list) => <Field label={l}><select value={f[k]} onChange={(e) => ch({ [k]: e.target.value })}><option value="">{all}</option>{list.map((x) => <option value={x.id}>{x.name}</option>)}</select></Field>;
   return <><Head title="Reports" sub="Choose what to include" /><div class="body"><div class="two">{Sel('person', 'Person', 'Everyone', D.people)}{Sel('country', 'Country', 'All', D.countries)}</div>{Sel('type', 'Document type', 'All types', D.types)}
     <div class="field" style="margin:0"><span>Expiring within</span></div><div class="chips">{['All', '3 months', '6 months', '1 year', 'Any dates'].map((s) => <button aria-pressed={f.span === s} class={f.span === s ? 'on' : ''} onClick={() => span(s)}>{s}</button>)}</div>
-    {f.span === 'Any dates' && <div class="two"><Field label="From"><input type="date" value={f.from} onInput={(e) => ch({ from: e.target.value })} /></Field><Field label="To"><input type="date" value={f.to} onInput={(e) => ch({ to: e.target.value })} /></Field></div>}
+    {f.span === 'Any dates' && <div class="two"><Field label="From"><DateIn value={f.from} onChange={(x) => ch({ from: x })} /></Field><Field label="To"><DateIn value={f.to} onChange={(x) => ch({ to: x })} /></Field></div>}
     <h2>{plural(docs.length, 'document')} in this report</h2>{f.span !== 'All' && f.span !== 'Any dates' && <p class="sub">Already expired ones are included.</p>}{docs.map((d) => <button class="row" onClick={() => go('doc', { id: d.id })}><Avatar p={personOf(d.person)} cls="s r" /><span class="grow"><b>{docTitle(d)}</b><small>{[d.owner || personOf(d.person).name, countryOf(d.country)].filter(Boolean).join(', ')}</small></span><span style="text-align:right"><b style="display:block">{nice(d.expiry) || nice(d.issue)}</b>{['expired', 'soon'].includes(st(d)) && <Pill s={st(d)} />}</span></button>)}</div>
     <div class="foot"><div class="btns"><Btn k="navy" i="down" disabled={!docs.length} onClick={() => saveNow(pdf)}>PDF</Btn><Btn k="navy" i="down" disabled={!docs.length} onClick={() => saveNow(xls)}>Excel</Btn><Btn i="share" disabled={!docs.length} onClick={() => shareNow(pdf)}>Share</Btn></div></div></>;
 }

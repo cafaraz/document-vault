@@ -50,3 +50,4 @@ h2,.h2{font-size:17px;font-weight:700;margin:18px 0 6px}.body>h2:first-child{mar
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition:none!important}.spin{animation-duration:1.500s!important}}
 .find input::-webkit-search-cancel-button{display:none}.btn.wide{flex:1.7}
 .noti~.scr{top:24px}.noti{height:24px}
+.date{position:relative;display:flex;align-items:center;gap:6px;height:50px;border:1.500px solid #8FA8C4;border-radius:13px;padding:0 10px 0 12px;background:#fff}.date>span{flex:1;white-space:nowrap;overflow:hidden}.date svg{color:var(--grey);flex:none}.field .date input{position:absolute;inset:0;height:100%;opacity:0;cursor:pointer}.date:focus-within{border-color:var(--blue);box-shadow:0 0 0 2px #1767b133}.field.warn .date{background:#FFF7DF;border-color:#B98500}

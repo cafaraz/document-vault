@@ -1,7 +1,7 @@
 // Adding, checking and editing a document, and the corner editor.
 import { useState, useEffect, useRef } from 'preact/hooks';
 import { S, api, act, upload, file, toast, typeOf, personOf } from './store.js';
-import { go, back, ask, Head, Btn, Field, Icon } from './ui.jsx';
+import { go, back, ask, Head, Btn, Field, DateIn, Icon } from './ui.jsx';
 import { toCanvas, openPdf, findSheets, flatten, jpeg, thumb, turn, forReading } from './imaging.js';
 import { readDetails } from './read.js';
 import { nice, status, toB64 } from './util.js';
@@ -116,7 +116,7 @@ export function Check({ p }) {
     if (w) { if (await ask({ title: 'Discard this file?', text: 'It moves to the Google Drive trash, where it stays for 30 days.', ok: 'Discard', danger: true })) try { await act('discard', { id: w.id }); back(); } catch (e) { toast(e.message, true); } } else back();
   }
   const sh = type ? type.shape : '', warn = (k) => unsure.includes(k), names = { number: 'number', issue: 'issue date', expiry: 'expiry date' }, un = unsure.filter((k) => names[k] && !(k === 'expiry' && type && !type.expiry));
-  const D = (k, l) => <Field label={l} warn={warn(k)}><input type="date" value={v[k]} onInput={(e) => put(k, e.target.value)} /></Field>;
+  const D = (k, l) => <Field label={l} warn={warn(k)}><DateIn value={v[k]} onChange={(x) => put(k, x)} /></Field>;
   const T = (k, l, ph) => <Field label={l} warn={warn(k)}><input value={v[k]} placeholder={ph || ''} autocapitalize={k === 'number' ? 'characters' : 'words'} onInput={(e) => put(k, e.target.value)} /></Field>;
   return <><Head title={old ? 'Edit' : p.bank ? 'Add a bank card' : 'Check the details'} sub={old ? `${typeOf(old.type).name}, ${personOf(old.person).name}` : p.bank ? 'No picture is kept' : reading || 'Correct anything that is wrong'} />
     <div class="body">
