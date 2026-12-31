@@ -68,10 +68,26 @@ export async function makePdf(docs, name, front) {
   for (const d of docs) if (d.files.length) await addTo(pdf, lib, d, front);
   pdf.setTitle(name); return new File([await pdf.save()], safeName(name) + '.pdf', { type: 'application/pdf' });
 }
-export async function makeImages(d, front) {
+// Both sides of a card in one picture. The cards fill it, so the text stays readable after WhatsApp shrinks it.
+function joined(cs) {
+  const out = [];
+  for (let i = 0; i < cs.length; i += 2) {
+    const two = cs.slice(i, i + 2); if (two.length < 2) { out.push(two[0]); break; }
+    const wide = two[0].width >= two[0].height, side = Math.min(1800, Math.max(...two.map((c) => (wide ? c.width : c.height)))), gap = Math.round(side * 0.05);
+    const box = two.map((c) => (wide ? [side, Math.round(side * c.height / c.width)] : [Math.round(side * c.width / c.height), side]));
+    const o = document.createElement('canvas'), x = o.getContext('2d');
+    o.width = wide ? side + gap * 2 : box[0][0] + box[1][0] + gap * 3; o.height = wide ? box[0][1] + box[1][1] + gap * 3 : side + gap * 2;
+    x.fillStyle = '#fff'; x.fillRect(0, 0, o.width, o.height); x.imageSmoothingQuality = 'high';
+    two.forEach((c, n) => x.drawImage(c, wide || !n ? gap : gap * 2 + box[0][0], wide && n ? gap * 2 + box[0][1] : gap, ...box[n])); out.push(o);
+  }
+  return out;
+}
+export const twoSides = (d) => isCard(d) && pagesOf(d).length > 1 && pagesOf(d).every((f) => f.mime !== 'application/pdf');
+export async function makeImages(d, front, apart) {
   const f = pagesOf(d), nm = docName(d);
   if (typeOf(d.type).shape === 'photo') { const b = await file(f[0].id); return [new File([b], nm + (b.type === 'image/png' ? '.png' : b.type === 'image/webp' ? '.webp' : '.jpg'), { type: b.type })]; }
-  const cs = await pictures(d, 2600, front ? 1 : 0);
+  let cs = await pictures(d, 2600, front ? 1 : 0);
+  if (!front && !apart && twoSides(d)) cs = joined(cs);
   return Promise.all(cs.map(async (c, i) => new File([await jpeg(c, 0.92)], nm + (cs.length > 1 ? ' ' + (i + 1) : '') + '.jpg', { type: 'image/jpeg' })));
 }
 

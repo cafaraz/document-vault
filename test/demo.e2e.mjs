@@ -13,7 +13,7 @@ try {
   await p.getByText('Select several').click(); await vis('.row').nth(0).click(); await vis('.row').nth(1).click(); await vis('.row').nth(3).click(); await shot('06-select');
   await dl(() => p.getByText('Save PDF').click(), 'several.pdf'); await p.getByText('Cancel', { exact: true }).click();
   await vis('.row').nth(1).click(); await vis('.view img').nth(1).waitFor(); await shot('07-doc'); await wait(300);
-  await dl(() => vis('button:has-text("PDF")').last().click(), 'emirates.pdf');
+  await dl(() => vis('button:has-text("PDF")').last().click(), 'emirates.pdf'); await dl(() => vis('button:has-text("Image")').last().click(), 'emirates.jpg');
   await vis('button:has-text("More")').click(); await wait(200); await shot('08-more'); await p.goBack(); await p.goBack(); await p.goBack(); await wait(200);
   await vis('.find input').fill('hana pass'); await shot('09-search'); await vis('.find button').click();
   await vis('.alert.amber').click(); await wait(500); await shot('10-add'); await vis('.row').first().click(); await p.getByText('Reading the details').first().waitFor({ state: 'detached' }); await wait(800); await shot('11-check');

@@ -4,7 +4,7 @@ import * as V from './store.js';
 import { S, set, api, act, sync, toast, typeOf, personOf, countryOf, subscribe } from './store.js';
 import { go, back, backThen, tab, resetNav, ask, Ask, Icon, Logo, Avatar, Flag, TypeIcon, Pill, Head, Btn, Field, DateIn, Switch, Sheet, Empty, useDocPages, docLine, docTitle } from './ui.jsx';
 import { Check, Crop } from './check.jsx';
-import { docName, makePdf, makeImages, share, save, reportPdf, reportXlsx } from './out.js';
+import { docName, makePdf, makeImages, twoSides, share, save, reportPdf, reportXlsx } from './out.js';
 import { status, nice, left, plural, today, addMonths, toB64 } from './util.js';
 import { toCanvas, thumb, canvas, jpeg } from './imaging.js';
 import CONFIG from '../config.json';
@@ -135,8 +135,8 @@ function Doc({ p }) {
 function Full({ p }) { const pg = useDocPages(p.files), [z, sz] = useState(false); return <div class={'full scr' + (z ? ' z' : '') + (p.get ? '' : ' vo')} onContextMenu={(e) => !p.get && e.preventDefault()}><Head title={plural(pg.pages.length, 'page')} sub="Tap the picture to zoom" /><div class="body" onClick={() => sz(!z)}>{pg.pages.map((u) => <img src={u} alt="" />)}</div></div>; }
 function More({ p }) {
   const { d } = p, run = (f) => backThen(f);
-  return <Sheet title="Share or save"><div class="col"><Btn i="img" onClick={() => run(() => shareNow(() => makeImages(d)))}>Share as image</Btn><Btn i="report" onClick={() => run(() => shareNow(pdfOf([d])))}>Share as PDF{typeOf(d.type).shape === 'card' && p.n > 1 ? ' (both sides on one A4)' : ''}</Btn>
-    {p.n > 1 && <><Btn i="card" onClick={() => run(() => shareNow(() => makeImages(d, true)))}>Share only the {typeOf(d.type).shape === 'card' ? 'front' : 'first page'}, image</Btn><Btn i="card" onClick={() => run(() => shareNow(pdfOf([d], docName(d) + ' front', true)))}>Share only the {typeOf(d.type).shape === 'card' ? 'front' : 'first page'}, PDF</Btn></>}</div></Sheet>;
+  return <Sheet title="Share or save"><div class="col"><Btn i="img" onClick={() => run(() => shareNow(() => makeImages(d)))}>Share as image{twoSides(d) ? ' (both sides in one)' : ''}</Btn><Btn i="report" onClick={() => run(() => shareNow(pdfOf([d])))}>Share as PDF{typeOf(d.type).shape === 'card' && p.n > 1 ? ' (both sides on one A4)' : ''}</Btn>
+    {p.n > 1 && <><Btn i="card" onClick={() => run(() => shareNow(() => makeImages(d, true)))}>Share only the {typeOf(d.type).shape === 'card' ? 'front' : 'first page'}, image</Btn><Btn i="card" onClick={() => run(() => shareNow(pdfOf([d], docName(d) + ' front', true)))}>Share only the {typeOf(d.type).shape === 'card' ? 'front' : 'first page'}, PDF</Btn>{twoSides(d) && <Btn i="img" onClick={() => run(() => shareNow(() => makeImages(d, false, true)))}>Share the sides as separate images</Btn>}</>}</div></Sheet>;
 }
 function DocMenu({ p }) {
   return <Sheet title={docTitle(p.d)}><div class="col"><Btn i="edit" onClick={() => backThen(() => go('check', { doc: p.d }))}>Edit details or pages</Btn>{typeOf(p.d.type).expiry && <Btn i="turn" onClick={() => backThen(() => go('addfor', { person: p.d.person, type: p.d.type }))}>Add the renewed one</Btn>}<Btn i="trash" k="red" onClick={() => backThen(async () => { if (await ask({ title: 'Delete this document?', text: 'It moves to the Google Drive trash, where it stays for 30 days.', ok: 'Delete', danger: true })) if (await act1(() => act('deleteDoc', { id: p.d.id }), 'Deleted')) resetNav(); })}>Delete</Btn></div></Sheet>;
