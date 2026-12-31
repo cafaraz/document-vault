@@ -53,25 +53,45 @@ export function Check({ p }) {
   const old = p.doc, w = p.waiting;
   const [items, setItems] = useState(() => (old ? old.files.filter((f) => f.role !== 'original').map((f) => ({ k: f.id, fileId: f.id, bases: [], crops: null, touched: true, saved: true, count: 1 })) : []));
   const [v, sv] = useState(() => (old ? { ...old } : { person: p.person || (w && w.person) || '', type: p.type || (w && w.type) || '', country: '', number: '', issue: '', expiry: '', title: '', place: '', owner: '' }));
-  const [unsure, setUnsure] = useState([]), [reading, setReading] = useState(''), [saving, setSaving] = useState(''), [swap, setSwap] = useState(null), typed = useRef({});
+  const [unsure, setUnsure] = useState([]), [reading, setReading] = useState(''), [saving, setSaving] = useState(''), [swap, setSwap] = useState(null), typed = useRef({}), texts = useRef(''), [nothing, setNothing] = useState(false);
   const type = v.type ? typeOf(v.type) : null, person = v.person ? personOf(v.person) : null, itemsRef = useRef(items); itemsRef.current = items;
   const put = (k, x) => { typed.current[k] = true; setUnsure((u) => u.filter((n) => n !== k)); sv((o) => { const n = { ...o, [k]: x }; if (k === 'type' && !typed.current.country) n.country = typeOf(x).country; return n; }); };
-  useEffect(() => { if (v.type && !v.country && !typed.current.country) sv((o) => ({ ...o, country: typeOf(o.type).country })); setItems((a) => { a.forEach((i) => autoCrop(i, type)); return a.slice(); }); }, [v.type]);
+  useEffect(() => { if (v.type && !v.country && !typed.current.country) sv((o) => ({ ...o, country: typeOf(o.type).country })); setItems((a) => { a.forEach((i) => autoCrop(i, type)); return a.slice(); }); if (v.type && texts.current) fill(v.type); }, [v.type]);
 
+  // Fills what is still empty from the text found so far. Never changes what was typed.
+  const fill = (chosen) => sv((o) => {
+    const r = readDetails(texts.current, { types: S.data.types, people: S.data.people, type: chosen || o.type }), n = { ...o }, T = typed.current;
+    for (const k of ['type', 'person', 'number', 'issue', 'expiry']) if (!n[k] && !T[k] && r[k]) n[k] = r[k];
+    if (n.type && !n.country && !T.country) n.country = typeOf(n.type).country;
+    setUnsure(r.unsure.filter((k) => !T[k])); return n;
+  });
+  const ocr = async (c) => (await api('ocr', { mime: 'image/jpeg', b64: toB64(await (await forReading(c)).arrayBuffer()) })).text;
+  const worth = (t) => { const r = readDetails(t, { types: S.data.types, people: S.data.people }); return (r.number ? 3 : 0) + (r.type ? 2 : 0) + (r.expiry ? 1 : 0) + (r.issue ? 1 : 0); };
+  async function read(all) {
+    setNothing(false); setReading('Reading the details…'); let good = 0;
+    const pics = all.filter((i) => !i.saved).flatMap((it) => it.bases.map((base, b) => ({ it, base, b }))).slice(0, 3), got = [];
+    for (const p1 of pics) { const t = await ocr(p1.base); got.push(t); good = Math.max(good, worth(t)); }
+    if (good < 2 && got.join('').replace(/[^a-z]/gi, '').length < 150) {
+      // Google found next to nothing: the picture may be sideways, or the card small in it.
+      setReading('Trying again, more closely…');
+      for (const p1 of pics) {
+        const { it, base, b } = p1, near = it.found && it.found[b] && it.found[b][0], cut = near ? flatten(base, near) : base, r1 = turn(cut), r2 = turn(r1), r3 = turn(r2);
+        const tries = [near && cut, r1, r2, r3], out = await Promise.all(tries.map((c) => (c ? ocr(c).catch(() => '') : ''))), w = out.map(worth), best = w.indexOf(Math.max(...w));
+        if (w[best] < 2) continue;
+        got.push(out[best]); good = Math.max(good, w[best]);
+        if (best && !it.touched && !it.pdf) { let c = base; for (let i = 0; i < best; i++) c = turn(c); it.bases = it.bases.map((x) => (x === base ? c : x)); it.changed = true; it.turns = (it.turns || 0) + best; it.found = it.bases.map((x) => findSheets(x)); it.crops = null; }
+      }
+    }
+    texts.current = got.join('\n'); fill(); setNothing(!good);
+    const n = readDetails(texts.current, { types: S.data.types }).type; all.forEach((i) => autoCrop(i, type || (n ? typeOf(n) : null))); setItems((x) => x.slice());
+  }
   async function add(blobs, fileId) {
     setReading('Opening…');
     try {
       const got = []; for (const b of blobs) got.push(...await intake(b, fileId));
       got.forEach((i) => autoCrop(i, type)); const all = [...itemsRef.current, ...got]; setItems(all);
       if (type && type.shape === 'photo') return;
-      setReading('Reading the details…'); let text = '';
-      for (const b of all.filter((i) => !i.saved).flatMap((i) => i.bases).slice(0, 3)) text += '\n' + (await api('ocr', { mime: 'image/jpeg', b64: toB64(await (await forReading(b)).arrayBuffer()) })).text;
-      sv((o) => {
-        const r = readDetails(text, { types: S.data.types, people: S.data.people, type: o.type }), n = { ...o }; const T = typed.current;
-        for (const k of ['type', 'person', 'number', 'issue', 'expiry']) if (!n[k] && !T[k] && r[k]) n[k] = r[k];
-        if (n.type && !n.country && !T.country) n.country = typeOf(n.type).country;
-        setUnsure(r.unsure.filter((k) => !T[k])); return n;
-      });
+      await read(all);
     } catch (e) { toast(e.code === 'offline' ? e.message : itemsRef.current.length ? 'The details could not be read. Please type them.' : e.message, true); } finally { setReading(''); }
   }
   useEffect(() => {
@@ -126,7 +146,8 @@ export function Check({ p }) {
         <label class="addp"><Icon n="plus" />{sh === 'card' ? 'Other side' : 'Add page'}<input type="file" accept="image/*,application/pdf" multiple style="display:none" onChange={(e) => { const f = [...e.target.files]; e.target.value = ''; if (f.length) add(f); }} /></label>
       </div>}
       {reading && <div class="tip blue"><span class="spin" />{reading}</div>}
-      {!reading && un.length > 0 && <div class="tip"><Icon n="edit" s={20} />Please check the {un.map((k) => names[k]).join(' and ')}.</div>}
+      {!reading && nothing && <button class="tip" style="width:100%;text-align:left" onClick={async () => { try { await read(itemsRef.current); } catch (e) { toast(e.message, true); } finally { setReading(''); } }}><Icon n="edit" s={20} /><span>No details were found in this picture. Type the details below, or take a clearer, closer photo. <b>Tap here to read it again.</b></span></button>}
+      {!reading && !nothing && un.length > 0 && <div class="tip"><Icon n="edit" s={20} />Please check the {un.map((k) => names[k]).join(' and ')}.</div>}
       <div class="two"><Field label="Person"><select value={v.person} onChange={(e) => put('person', e.target.value)}><option value="">Choose</option>{S.data.people.map((x) => <option value={x.id}>{x.name}</option>)}</select></Field>
         <Field label="Country"><select value={v.country} onChange={(e) => put('country', e.target.value)}><option value="">None</option>{S.data.countries.map((x) => <option value={x.id}>{x.name}</option>)}</select></Field></div>
       {!p.bank && <Field label="Document type"><select value={v.type} onChange={(e) => put('type', e.target.value)}><option value="">Choose</option>{S.data.types.filter((t) => t.shape !== 'none' || v.type === t.id).map((t) => <option value={t.id}>{t.name}</option>)}</select></Field>}

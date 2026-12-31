@@ -53,7 +53,7 @@ const KINDS = [
   ['aadhaar', /aadhaar|unique identification|uidai/i], ['pan', /income tax department|permanent account number/i],
   ['vehicle-registration', /vehicle licen[cs]e|registration card|mulkiya|chassis|certificate of registration/i],
   ['driving-licence', /driving licen[cs]e/i],
-  ['emirates-id', /resident identity card|identity card|id number\s*[:\/]?\s*784|federal authority/i],
+  ['emirates-id', /\b784[\s-]?\d{4}[\s-]?\d{7}[\s-]?\d\b|resident identity card|identity card|id number\s*[:\/]?\s*784|federal authority/i],
   ['uae-visa', /\b(residence|entry permit|visa)\b/i],
   ['insurance-card', /insurance|policy no|member id|\btpa\b/i],
   ['birth-certificate', /birth certificate|certificate of birth/i], ['marriage-certificate', /marriage certificate|certificate of marriage|marriage contract/i],
